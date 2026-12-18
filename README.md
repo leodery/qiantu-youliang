@@ -2,7 +2,7 @@
 
 月初刚收到生活费，月底却想不起钱花到了哪里。钱途有量把散落在微信、支付宝和银行卡里的流水整理成个人账本，帮你从月度总额查到具体一笔，再给下个月安排预算。
 
-**[下载安装包](https://github.com/leodery/qiantu-youliang/releases/latest)** · [47 秒功能短片](docs/qiantu.mp4) · [使用反馈](https://github.com/leodery/qiantu-youliang/issues)
+**[下载安装包](https://github.com/leodery/qiantu-youliang/releases/latest)** · [51 秒动态实操短片](docs/qiantu.mp4) · [使用反馈](https://github.com/leodery/qiantu-youliang/issues)
 
 ![消费总览，画面为虚构账单](docs/chart0.png)
 
