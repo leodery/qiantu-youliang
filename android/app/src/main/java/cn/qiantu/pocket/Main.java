@@ -67,6 +67,8 @@ public class Main extends Activity {
     v.setGravity(17);
     v.setMinHeight(dp(48));
     bg(v, on ? green : pale, 12);
+    LinearLayout.LayoutParams ap=(LinearLayout.LayoutParams)v.getLayoutParams();
+    ap.setMargins(dp(3),dp(3),dp(3),dp(3));
     v.setOnClickListener(z -> fn.run());
     return v;
   }
@@ -233,6 +235,31 @@ public class Main extends Activity {
   }
 
 
+  LinearLayout fold(LinearLayout parent,String title){
+    LinearLayout inside=layout(false);
+    TextView toggle=action(parent,title+"   ＋",false,()->{});
+    inside.setVisibility(View.GONE);
+    parent.addView(inside);
+    toggle.setOnClickListener(v->{
+      boolean open=inside.getVisibility()==View.GONE;
+      inside.setVisibility(open?View.VISIBLE:View.GONE);
+      toggle.setText(title+(open?"   －":"   ＋"));
+    });
+    return inside;
+  }
+  void icon(TextView t,int index,boolean selected){
+    String[] glyphs={"0011100/0111110/1100011/1000001/1011101/1010101/1110111",
+    "1111111/1000001/1011101/1000001/1011101/1000001/1101011",
+    "0001000/0001000/0001000/1111111/0001000/0001000/0001000",
+    "0000011/0000011/0011011/0011011/1011011/1011011/1111111",
+    "0111110/1000000/1111111/1000111/1000101/1000111/1111111"};
+    Bitmap b=Bitmap.createBitmap(7,7,Bitmap.Config.ARGB_8888);
+    String g=glyphs[index].replace("/","");
+    for(int i=0;i<49;i++)if(g.charAt(i)=='1')b.setPixel(i%7,i/7,selected?white:green);
+    BitmapDrawable d=new BitmapDrawable(getResources(),b);
+    d.setFilterBitmap(false);d.setBounds(0,0,dp(18),dp(18));
+    t.setCompoundDrawables(null,d,null,null);t.setCompoundDrawablePadding(dp(4));t.setTextSize(13);
+  }
   void show() {
     prefs.edit().putString("book", book).putString(book + "month", month.toString()).apply();
     root = layout(false);
@@ -282,10 +309,10 @@ public class Main extends Activity {
     body.setPadding(dp(13), 0, dp(13), dp(20));
     LinearLayout nav = layout(true);
     root.addView(nav);
-    String[] titles = {"看板", "账单", "＋记账", "分析", "预算"};
+    String[] titles = {"首页", "账单", "记账", "分析", "预算"};
     for (int i = 0; i < 5; i++) {
       int j = i;
-      action(
+      TextView item=action(
           nav,
           titles[i],
           tab == i,
@@ -296,6 +323,7 @@ public class Main extends Activity {
               show();
             }
           });
+      icon(item,i,tab==i);
     }
     setContentView(root);
     ArrayList<String[]> rows = new ArrayList<>();
@@ -321,19 +349,22 @@ public class Main extends Activity {
         save = prefs.getLong(book + month + "save", 0),
         left = cap - save - total;
     LinearLayout hero = panel(ink);
-    txt(hero, book + "账本    /    月自付     ·     " + rows.size() + " 笔", 13, 0xffb2e6cf);
+    txt(hero,  "本月自付    ·    " + rows.size() + " 笔", 13, 0xffb2e6cf);
     txt(hero, "¥ " + cash(total), 31, white);
     if(!planned) txt(hero,"本月尚未设置预算",15,white); else txt(hero, (left >= 0 ? "预算可用    " : "超出预算    ") + cash(Math.abs(left)) + " 元", 15, white);
     cashInfo(hero);
     if(tab==0 && book.equals("个人") && rows.isEmpty()){
       txt(body,"本月暂无支出 · 账本保存在本机，卸载前请先导出明细。",13,muted);
-      action(body,"导入第一份账单",true,()->file(false));
+      action(body,"导入第一份账单",true,()->file(false));return;
     }
     if (tab == 1) {
-      LinearLayout tools = panel(white);
-      LinearLayout cashRow=layout(true);tools.addView(cashRow);
-      action(cashRow,"＋收入",false,()->income8(null));action(cashRow,"收入明细",false,this::incomes8);action(cashRow,"AA 结算",true,()->new Split8().open());
-      action(tools, "导入微信、支付宝或银行卡账单", true, () -> file(false));
+      LinearLayout quick=panel(white);
+      action(quick,"导入账单",true,()->file(false));
+      LinearLayout cashRow=layout(true);quick.addView(cashRow);
+      action(cashRow,"收入明细",false,this::incomes8);
+      action(cashRow,"AA 结算",false,()->new Split8().open());
+      if(!rows.isEmpty())action(cashRow,"批量分类",false,()->bulk(rows,true,null,()->show()));
+      LinearLayout tools=fold(quick,"更多账单工具");
       action(tools, "自动分类关键词", false, this::rules);
       action(
           tools,
@@ -364,7 +395,7 @@ public class Main extends Activity {
                         })
                     .show());
       if(!rows.isEmpty())action(tools,"核对「其他」中的餐饮",false,()->reviewFood(rows));
-      if(!rows.isEmpty())action(tools,"批量改类别",false,()->bulk(rows,true,null,()->show()));
+
       action(tools, "导出原始支出 CSV", false, () -> file(true));
       txt(tools, "支持 CSV、XLSX、文字 PDF。点击账单可修改或删除。导出文件含商户和金额，请妥善保存。", 13, muted);
       list(rows, 0);
@@ -398,15 +429,17 @@ public class Main extends Activity {
           });
       if(!planned){txt(l,"保存后可查看分类预算建议和可支出金额。",14,muted);return;}
       txt(l, "可支出上限  ¥ " + cash(cap - save) + "\n已扣除储蓄目标。计划只对当前账本和月份生效。", 14, muted);
-      action(l, "固定开销与分类底线", false, () -> planEditor(cap - save));
-      action(l, "分类预算建议与月度回测", false, () -> history(cap - save));
+      LinearLayout opts=fold(l,"分类预算与历史");
+      action(opts, "固定开销与分类底线", false, () -> planEditor(cap - save));
+      action(opts, "分类预算建议与月度回测", false, () -> history(cap - save));
 
       return;
     }
     if (tab == 3) {
       LinearLayout a = panel(white);
       txt(a, "消费分析与预测", 18, ink);
-      action(a, "训练模型 · 比较四种预测方法", true, () -> train());
+      action(a,"未来 7 天要留多少",true,this::reserve);
+      action(a,"历史回测与机器学习",false,this::train);
       action(a, "跨月对比", false, this::periods);
     }
     if (rows.isEmpty()) {
@@ -533,6 +566,11 @@ public class Main extends Activity {
         new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, cats));
     l.addView(s, -1, dp(48));
     if (r != null) s.setSelection(Math.max(0, Arrays.asList(cats).indexOf(r[4])));
+    Spinner natureBox=new Spinner(this);
+    natureBox.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,WeekPlan.modes));
+    natureBox.setSelection(r==null?0:nature(r[0]));
+    txt(l,"预估方式",13,muted);
+    l.addView(natureBox,-1,dp(48));
     LocalDate day =
         r != null
             ? LocalDate.parse(r[1])
@@ -547,10 +585,11 @@ public class Main extends Activity {
                     day.getMonthValue() - 1,
                     day.getDayOfMonth())
                 .show());
+    ScrollView editorScroll=new ScrollView(this);editorScroll.addView(l);
     AlertDialog.Builder b =
         new AlertDialog.Builder(this)
             .setTitle(book + "账本 · " + (r == null ? "记支出" : "修改支出"))
-            .setView(l)
+            .setView(editorScroll)
             .setNegativeButton("取消", null)
             .setPositiveButton("保存", null);
     if (r != null)
@@ -593,6 +632,7 @@ public class Main extends Activity {
                     m.getText().toString().trim(),
                     s.getSelectedItem().toString()
                   });
+              prefs.edit().putInt(book+"nature:"+editedId,natureBox.getSelectedItemPosition()).apply();
               mark(book,editedId);
               dirty(dt);
               if (r != null) dirty(r[1]);
@@ -722,9 +762,6 @@ public class Main extends Activity {
   }
 
   void file(boolean export) {
-    pickTrial(export);
-  }
-  void pickTrial(boolean export) {
     Intent i = new Intent(export ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
     i.addCategory(Intent.CATEGORY_OPENABLE);
     i.setType(export ? "text/csv" : "*/*");
@@ -755,37 +792,6 @@ public class Main extends Activity {
     if (quoted) throw new IllegalArgumentException();
     a.add(b.toString().trim());
     return a.toArray(new String[0]);
-  }
-
-  int skipped;
-
-  ArrayList<String[]> read(InputStream in) throws IOException {
-    ArrayList<String[]> list = new ArrayList<>();
-    skipped = 0;
-    try (BufferedReader b = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
-      String h = b.readLine();
-      if (h == null || !h.replace("\ufeff", "").trim().equals("日期,金额,商户,类别,交易单号"))
-        throw new IOException();
-      String s;
-      int n = 0;
-      while ((s = b.readLine()) != null) {
-        if (++n > 10000 || s.length() > 2048) throw new IOException();
-        try {
-          String[] r = split(s);
-          if (r.length != 5
-              || r[4].isEmpty()
-              || r[4].matches("^[=+@\\-].*")
-              || !r[0].matches("\\d{4}-\\d{2}-\\d{2}")
-              || cents(r[1]) <= 0
-              || !Arrays.asList(cats).contains(r[3])) throw new IllegalArgumentException();
-          LocalDate.parse(r[0]);
-          list.add(r);
-        } catch (Exception e) {
-          skipped++;
-        }
-      }
-    }
-    return list;
   }
 
   int insert(ArrayList<String[]> rows, String target) {return insert(rows,target,Collections.emptySet());}
@@ -820,10 +826,6 @@ public class Main extends Activity {
     super.onActivityResult(req, result, data);
     if (result != RESULT_OK || data == null) return;
     try {
-      if (req == 22) {
-        audit(data.getData());
-        return;
-      }
       if (req == 21) {
         if (resultCsv == null) {
           toast("请重新发起导出");
@@ -862,7 +864,7 @@ public class Main extends Activity {
         toast("导出完成");
         return;
       }
-      load(data.getData(), req == 12);
+      if(req==10) load(data.getData());
     } catch (Exception ex) {
       toast("保存失败，请更换目录");
     }
@@ -902,7 +904,7 @@ public class Main extends Activity {
 
   byte[] bytes(android.net.Uri uri) throws Exception {
     try (InputStream s =
-        uri == null ? getAssets().open("survey.csv") : getContentResolver().openInputStream(uri)) {
+        getContentResolver().openInputStream(uri)) {
       ByteArrayOutputStream o = new ByteArrayOutputStream();
       byte[] buf = new byte[8192];
       int n;
@@ -914,14 +916,7 @@ public class Main extends Activity {
     }
   }
 
-  void load(android.net.Uri uri, boolean survey) {
-    if (survey) {
-      work(
-          "正在比较聚类结果…",
-          () -> new Models.Survey(LedgerIO.table(bytes(uri))),
-          s -> group(s, s.best, 0, uri == null));
-      return;
-    }
+  void load(android.net.Uri uri) {
     work(
         "正在本机识别流水…",
         () -> {
@@ -1307,12 +1302,74 @@ public class Main extends Activity {
     return String.format(Locale.CHINA, "%.2f", d);
   }
 
+  static double median4(double[] weeks,int end){
+    double[] sorted=Arrays.copyOfRange(weeks,end-4,end);
+    Arrays.sort(sorted);
+    return (sorted[1]+sorted[2])/2;
+  }
+  int nature(String id){
+    return prefs.getInt(book+"nature:"+id,0);
+  }
+  void reserve(){
+    LocalDate today=LocalDate.now(),start=today.minusDays(27);
+    ArrayList<WeekPlan.Row> items=new ArrayList<>();
+    try(Cursor q=db.rawQuery("SELECT id,m,d,v FROM net8 WHERE book=? AND d BETWEEN ? AND ?",new String[]{book,today.minusMonths(4).toString(),today.toString()})){
+      while(q.moveToNext())items.add(new WeekPlan.Row(q.getString(0),q.getString(1),q.getString(2),q.getLong(3),nature(q.getString(0))));
+    }
+    WeekPlan plan=new WeekPlan(items,today);
+    LinearLayout l=layout(false);l.setPadding(dp(16),dp(4),dp(16),dp(12));
+    ScrollView sc=new ScrollView(this);sc.addView(l);
+    AlertDialog dialog=new AlertDialog.Builder(this).setTitle("未来 7 天要留多少").setView(sc).setPositiveButton("返回",null).create();
+    txt(l,today.plusDays(1)+" 至 "+today.plusDays(7),14,muted);
+    String key=book+"extra:"+today;
+    long extra=prefs.getLong(key,0);
+    boolean enough=plan.empty==0;
+    TextView result=txt(l,"",21,green);
+    Runnable update=()->result.setText((enough?"预计预留  ¥ ":"已知计划  ¥ ")+cash((enough?plan.daily:0)+plan.fixed+prefs.getLong(key,0)));
+    update.run();
+    if(!enough)txt(l,"最近四周有 "+plan.empty+" 周没有支出记录，暂不估算日常开销。上面只含已知计划，请先补齐账单。",14,amber);
+    else if(!covered(YearMonth.from(today)))txt(l,"按截至今天的已记账单估算。若有漏记，金额可能偏低。",13,amber);
+    txt(l,"日常开销    "+(enough?"¥ "+cash(plan.daily):"待补充"),17,ink);
+    txt(l,"最近四个 7 天的日常自付额取中位数，已扣除 AA 回款。",14,muted);
+    txt(l,"预计固定扣费    ¥ "+cash(plan.fixed),17,ink);
+    if(plan.due.isEmpty())txt(l,"未来七天没有识别到到期项目。",14,muted);
+    for(WeekPlan.Row r:plan.due){
+      txt(l,plan.dates.get(r)+"  "+merchant(r)+"  ¥ "+cash(r.value)+"\n"+r.reason+" · 点此核对",14,green).setOnClickListener(v->adjustNature(r,dialog));
+    }
+    txt(l,"临时计划（元）",17,ink);
+    EditText x=input(l,decimal(extra));x.setInputType(8194);
+    txt(l,"填入未来七天额外要花的钱，别重复填上面的扣费。只用于今天的试算，不写入账本。",13,muted);
+    action(l,"更新预留金额",true,()->{
+      try{long v=cents(x.getText().toString());prefs.edit().putLong(key,v).apply();update.run();sc.smoothScrollTo(0,0);}
+      catch(Exception e){x.setError("请填非负金额，最多两位小数");}
+    });
+    txt(l,"过去 28 天偶发支出  ¥ "+cash(plan.rare),16,ink);
+    txt(l,"不自动计入下周。点击记录可以改回日常或指定为每月固定。只影响预估，不改变消费分类。",13,muted);
+    for(WeekPlan.Row r:plan.review)if(r.kind==3)reviewRow(l,r,dialog);
+    LinearLayout details=fold(l,"核对日常、固定和计算依据");
+    for(int i=0;i<4;i++)txt(details,start.plusDays(7*i)+" 起  ·  "+(plan.counts[i]==0?"无记录":"日常 ¥ "+cash(plan.weeks[i])),14,ink);
+    txt(details,"连续三个月同商户同金额、扣款日期相差不超过 3 天时，按最近一笔日期推算下月扣费。手动设为固定也只推算下个月，未记新账不再顺延。",14,muted);
+    txt(details,plan.limit==Long.MAX_VALUE?"候选不足 8 笔，不自动标记大额。":"单笔达到 ¥ "+cash(plan.limit)+" 时暂列偶发（单笔中位数的 5 倍，最低 200 元）。请核对。",14,muted);
+    for(WeekPlan.Row r:plan.review)if(r.kind!=3)reviewRow(details,r,dialog);
+    dialog.show();
+  }
+  String merchant(WeekPlan.Row r){return r.name.isEmpty()?"未填商户":r.name;}
+  void reviewRow(LinearLayout l,WeekPlan.Row r,AlertDialog dialog){
+    TextView t=txt(l,r.date+"  "+merchant(r)+"  ¥ "+cash(r.value)+"\n"+WeekPlan.modes[r.kind]+" · "+r.reason,14,green);
+    t.setOnClickListener(v->adjustNature(r,dialog));
+  }
+  void adjustNature(WeekPlan.Row r,AlertDialog dialog){
+    new AlertDialog.Builder(this).setTitle(merchant(r)+" · "+r.date).setSingleChoiceItems(WeekPlan.modes,r.mode,(d,i)->{
+      prefs.edit().putInt(book+"nature:"+r.id,i).apply();d.dismiss();dialog.dismiss();reserve();
+    }).setNegativeButton("取消",null).show();
+  }
+
   void train() {
     YearMonth last = YearMonth.now().minusMonths(1);
     int search = 0;
     while (!covered(last) && search++ < 240) last = last.minusMonths(1);
     if (!covered(last)) {
-      toast("请先在账单页确认完整历史月份");
+      toast("请在账单 → 更多账单工具，确认已结束月份的账单完整");
       return;
     }
     YearMonth first = last;
@@ -1344,10 +1401,16 @@ public class Main extends Activity {
     for (LocalDate d : days.tailMap(start).keySet())
       w[(int) (d.toEpochDay() - start.toEpochDay()) / 7] += Math.round(days.get(d) * 100);
     for (int i = 0; i < n; i++) w[i] /= 100;
+    final boolean expired=end.plusDays(7).isBefore(LocalDate.now());
+    final String range=(expired?"历史估算  ":"估算周期  ")+end.plusDays(1)+" 至 "+end.plusDays(7);
+    final String warning="该周已经结束。请在账单 → 更多账单工具确认最近月份。这里不代表下周开销。";
+    int countMissing=0;
+    for(double x:w)if(x==0)countMissing++;
+    final int missing=countMissing;
     if (n < 17) {
       LinearLayout l = sheet("基础预测");
       txt(l, n + " 个完整周，机器学习至少需 17 周", 15, ink);
-      txt(l, "预测周 " + end.plusDays(1) + " 起，单位元", 14, muted);
+      txt(l,range,14,ink); if(expired)txt(l,warning,14,amber); if(missing>0)txt(l,"有 "+missing+" 周无支出，按零计算，请核对是否漏记。",14,amber);
       txt(
           l,
           "上周法 "
@@ -1378,11 +1441,30 @@ public class Main extends Activity {
           return out;
         },
         out -> {
-          LinearLayout l = sheet("机器学习 · 每周消费预测");
-          txt(l,"先看过去四周，预测下一周。每轮只用当时已有的账单训练，再与实际支出比较。",14,ink);
-          txt(l,"前两项是简单估算，后两项是机器学习。看平均误差，越小越接近实际。",14,green);
-          txt(l,"最近一次回测：实际 ¥"+fmt(w[n-1])+"，线性回归 ¥"+fmt(out[n-1][2])+"，随机森林 ¥"+fmt(out[n-1][3]),15,ink);
-          StringBuilder sb = new StringBuilder("周末日期,实际,上周法,四周均值,线性回归,随机森林\n");
+          LinearLayout summary=sheet("每周支出预测");
+          txt(summary,range,15,ink);
+          if(expired)txt(summary,warning,14,amber);
+          int tests=n-16;
+          String[] methods={"上周法","四周均值","岭回归","随机森林","四周中位数"};
+          double[] mae=new double[methods.length];
+          for(int j=0;j<methods.length;j++)for(int i=16;i<n;i++)
+            mae[j]+=Math.abs(Math.round(out[i][j]*100)/100.0-w[i])/tests;
+          int best=1;
+          for(int j=0;j<methods.length;j++)if(mae[j]<mae[best]-0.005)best=j;
+          int worst=16;
+          for(int i=17;i<n;i++)if(Math.abs(out[i][best]-w[i])>Math.abs(out[worst][best]-w[worst]))worst=i;
+          txt(summary,methods[best]+"  ¥ "+fmt(out[n][best]),22,green);
+          txt(summary,"过去 "+tests+" 周对比中平均相差 "+fmt(mae[best])+" 元。只按这段历史选法，未来可能不同。",15,ink);
+          double actual=0;
+          for(int i=16;i<n;i++)actual+=w[i]/tests;
+          if(mae[best]>0 && mae[best]>=actual*0.5)
+            txt(summary,"历史误差较大，先别据此定预算。请核对大额转账、垫付和漏记的周次。",15,amber);
+          if(tests<8)txt(summary,"可比较的周数较少，结果仅供参考。",14,amber);
+          if(missing>0)txt(summary,missing+" 周没有支出，按零计算。请检查是否漏记。",14,amber);
+          txt(summary,"误差最大的一周  ·  "+end.minusWeeks(n-1-worst).minusDays(6)+" 至 "+end.minusWeeks(n-1-worst)+"，当时估算 "+fmt(out[worst][best])+" 元，实际 "+fmt(w[worst])+" 元。",14,muted);
+          LinearLayout l=fold(summary,"查看模型与逐周对比");
+          txt(l,"四周中位数取按金额排序后中间两周的平均值，减少单笔大额开销的影响。最近 "+n+" 个完整周，仅统计已确认月份的自付支出。每次用前四周估下一周，训练时只看过去。岭回归限制极端系数，若算出负值则改用四周均值。",14,ink);
+          StringBuilder sb = new StringBuilder("周末日期,实际,上周法,四周均值,岭回归,随机森林,四周中位数\n");
           for (int j = 4; j < n; j++) {
             sb.append(
                 end.minusWeeks(n - 1 - j)
@@ -1393,26 +1475,12 @@ public class Main extends Activity {
                     + ","
                     + fmt((w[j - 1] + w[j - 2] + w[j - 3] + w[j - 4]) / 4)
                     + ","
-                    + (j < 16 ? "," : fmt(out[j][2]) + "," + fmt(out[j][3]))
+                    + (j < 16 ? "," : fmt(out[j][2]) + "," + fmt(out[j][3])) + "," + fmt(median4(w,j))
                     + "\n");
           }
           action(l, "导出逐周回测 CSV", false, () -> export("逐周回测", sb.toString()));
-          txt(
-              l,
-              book
-                  + "账本   /   "
-                  + n
-                  + " 个完整周，最后 "
-                  + (n - 16)
-                  + " 周共同回测\n预测 "
-                  + end.plusDays(1)
-                  + " 至 "
-                  + end.plusDays(7),
-              14,
-              ink);
-          txt(l, "取最近连续确认的月份，最多 52 周。用前四周作输入，空白周计零。", 13, muted);
-          String[] names = {"上周法", "四周均值", "线性回归", "随机森林"};
-          for (int j = 0; j < 4; j++) {
+          String[] names=methods;
+          for (int j = 0; j < methods.length; j++) {
             double a = 0, b = 0;
             for (int t = 16; t < n; t++) {
               double e = Math.round(out[t][j] * 100) / 100.0 - w[t];
@@ -1427,8 +1495,8 @@ public class Main extends Activity {
                 muted);
           }
           txt(l, "MAE 是平均差多少元，RMSE 对大误差更敏感，均越低越好。随机森林使用 40 棵树。", 13, muted);
-          txt(l, "逐周回测  /  实际、回归、森林", 16, ink);
-          txt(l, "绿 · 实际      橙 · 线性回归      蓝 · 随机森林", 13, muted);
+          txt(l, "逐周回测  /  实际、岭回归、森林", 16, ink);
+          txt(l, "绿 · 实际      橙 · 岭回归      蓝 · 随机森林", 13, muted);
           View graph =
               new View(this) {
                 protected void onDraw(Canvas c) {
@@ -1471,104 +1539,6 @@ public class Main extends Activity {
                 13,
                 green);
         });
-  }
-
-  void group(Models.Survey s, int k, int person, boolean demo) {
-    Dialog dlg = new Dialog(this);
-    ScrollView sc = new ScrollView(this);
-    LinearLayout l = layout(false);
-    l.setPadding(dp(16), dp(16), dp(16), dp(16));
-    sc.addView(l);
-    dlg.setContentView(sc);
-    txt(l, (demo ? "模拟问卷" : "导入问卷") + " · " + s.ids.size() + " 人，排除 " + s.skipped + " 行", 18, ink);
-    stats(l, s);
-    txt(l, "平均月支出 ¥" + fmt(s.spend) + "    集中度 " + fmt(s.hhi), 14, muted);
-    for (int h = 0; h < 2; h++)
-      if (s.budget[h] > 0)
-        txt(
-            l,
-            (h == 0 ? "有预算" : "无预算")
-                + "    "
-                + s.over[h]
-                + "/"
-                + s.budget[h]
-                + " 人超支    "
-                + fmt(100.0 * s.over[h] / s.budget[h])
-                + "%",
-            14,
-            ink);
-    txt(l, "K-Means 分组   /   推荐 " + (s.best + 2) + " 组", 17, ink);
-    LinearLayout row = layout(true);
-    l.addView(row, -1, -2);
-    for (int i = 0; i < s.groups.size(); i++) {
-      int j = i;
-      action(
-          row,
-          "" + (i + 2),
-          i == k,
-          () -> {
-            dlg.dismiss();
-            group(s, j, person, demo);
-          });
-    }
-    Models.Groups g = s.groups.get(k);
-    txt(l, "轮廓系数 " + fmt(g.score) + "    组内平方和 " + fmt(g.inertia), 14, muted);
-    int[] colors = {green, amber, 0xff5062ac, 0xffb24170, 0xff87711e, 0xff32788d};
-    View plot =
-        new View(this) {
-          protected void onDraw(Canvas c) {
-            Paint p = new Paint(1);
-            double max = .01;
-            for (double[] xy : s.points)
-              max = Math.max(max, Math.max(Math.abs(xy[0]), Math.abs(xy[1])));
-            for (int i = 0; i < s.ids.size(); i++) {
-              float x = (float) ((.5 + .43 * s.points[i][0] / max) * getWidth()),
-                  y = (float) ((.5 - .43 * s.points[i][1] / max) * getHeight());
-              if (i == person) {
-                p.setColor(ink);
-                c.drawCircle(x, y, dp(9), p);
-                p.setColor(white);
-                c.drawCircle(x, y, dp(7), p);
-              }
-              p.setColor(colors[g.labels[i]]);
-              c.drawCircle(x, y, dp(4), p);
-            }
-          }
-        };
-    bg(plot, pale, 12);
-    l.addView(plot, -1, dp(182));
-    txt(l, "PCA 投影 · 每点一人，圈出选中编号", 13, muted);
-    for (int i = 0; i < g.count.length; i++)
-      txt(l, "●  第 " + (i + 1) + " 组    " + g.count[i] + " 人", 14, colors[i]);
-    action(
-        l,
-        "选择编号 " + s.ids.get(person) + "   /   第 " + (g.labels[person] + 1) + " 组",
-        true,
-        () ->
-            new AlertDialog.Builder(this)
-                .setItems(
-                    s.ids.toArray(new String[0]),
-                    (d, j) -> {
-                      dlg.dismiss();
-                      group(s, k, j, demo);
-                    })
-                .show());
-    txt(l, "类别      个人 %      同组 %      全体 %", 14, ink);
-    for (int j = 0; j < 6; j++)
-      txt(
-          l,
-          LedgerIO.cats[j]
-              + "       "
-              + fmt(s.shares[person][j] * 100)
-              + "       "
-              + fmt(g.means[g.labels[person]][j] * 100)
-              + "       "
-              + fmt(s.avg[j] * 100),
-          14,
-          ink);
-    action(l, "返回", false, dlg::dismiss);
-    dlg.show();
-    dlg.getWindow().setLayout(-1, -1);
   }
 
   Map<String, Long> byMonth(YearMonth ym) {
@@ -1921,41 +1891,6 @@ public class Main extends Activity {
         });
   }
 
-  void stats(LinearLayout l, Models.Survey s) {
-    int n = s.ids.size(), yes = s.over[0] + s.over[1];
-    double chi = 0;
-    boolean enough = true;
-    for (int i = 0; i < 2; i++)
-      for (int j = 0; j < 2; j++) {
-        double expected = s.budget[i] * (j == 0 ? yes : n - yes) / (double) n;
-        if (expected < 5) {
-          enough = false;
-          continue;
-        }
-        int obs = j == 0 ? s.over[i] : s.budget[i] - s.over[i];
-        double diff = Math.max(0, Math.abs(obs - expected) - .5);
-        chi += diff * diff / expected;
-      }
-    double x = Math.sqrt(chi / 2),
-        t = 1 / (1 + .3275911 * x),
-        p =
-            (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - .284496736) * t
-                    + .254829592)
-                * t
-                * Math.exp(-x * x);
-    txt(
-        l,
-        enough
-            ? String.format(Locale.CHINA, "预算与超支 · 校正卡方 %.2f，p = %.4f。仅检验关联。", chi, p)
-            : "期望人数不足 5，仅展示比例。",
-        13,
-        muted);
-    StringBuilder csv = new StringBuilder("组数,组内平方和,轮廓系数\n");
-    for (Models.Groups g : s.groups)
-      csv.append(g.count.length + "," + g.inertia + "," + g.score + "\n");
-    action(l, "导出聚类指标", false, () -> export("聚类比较", csv.toString()));
-  }
-
   void planEditor(long available) {
     LinearLayout l = sheet("分类底线和固定开销");
     String key = book + "limit" + month;
@@ -2039,197 +1974,7 @@ public class Main extends Activity {
     }
   }
 
-  void lab() {
-    LinearLayout l = sheet("SQL 清洗实验");
-    txt(l, "独立运行，不会修改账本。相同编号在不同账本中分别计算。", 14, muted);
-    action(l, "运行 5,651 条压力样本", true, () -> audit(null));
-    action(
-        l,
-        "导入脱敏实验 CSV 或 XLSX",
-        false,
-        () -> {
-          try {
-            startActivityForResult(
-                new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("*/*"),
-                22);
-          } catch (Exception e) {
-            toast("请启用文件选择器");
-          }
-        });
-    action(
-        l,
-        "下载实验原始流水",
-        false,
-        () -> {
-          try {
-            export("实验流水", new String(sampleBytes(), "UTF-8").replace("\ufeff", ""));
-          } catch (Exception e) {
-            toast("读取失败");
-          }
-        });
-    action(
-        l,
-        "下载问卷模板",
-        false,
-        () -> {
-          try {
-            export("问卷模板", new String(bytes(null), "UTF-8").replace("\ufeff", ""));
-          } catch (Exception e) {
-            toast("读取失败");
-          }
-        });
-  }
-
-  byte[] sampleBytes() throws IOException {
-    try (InputStream in = getAssets().open("stress.csv");
-        ByteArrayOutputStream o = new ByteArrayOutputStream()) {
-      byte[] b = new byte[8192];
-      int n;
-      while ((n = in.read(b)) > 0) o.write(b, 0, n);
-      return o.toByteArray();
-    }
-  }
-
-  class Audit {
-    StringBuilder clean = new StringBuilder("行号,账本,日期,金额,商户,处理结果\n");
-    Map<String, Integer> counts = new LinkedHashMap<>();
-    Map<String, Long> amounts = new TreeMap<>();
-    Map<String, List<String>> examples = new HashMap<>();
-    StringBuilder data = new StringBuilder("行号,账本,日期,金额,商户,处理结果\n");
-    int n;
-
-    Audit(List<String[]> input) throws Exception {
-      try (SQLiteDatabase tmp = SQLiteDatabase.create(null)) {
-        tmp.execSQL(
-            "create table raw(seq integer primary key,book text,d text,v integer,m text,note"
-                + " text,dir text,status text,kind text,id text)");
-        tmp.beginTransaction();
-        String[] h = null;
-        int index = 0;
-        String[] names = {
-          "匿名账本编号|账本编号",
-          "交易时间|交易日期|时间|日期",
-          "金额(元)|金额|交易金额",
-          "交易对方|商户|商户名称",
-          "商品|商品说明|用途|备注",
-          "收/支|收支|收支方向",
-          "当前状态|交易状态|状态",
-          "交易类型|交易分类|类型",
-          "交易单号|交易订单号|交易编号|订单号"
-        };
-        try {
-          for (String[] row : input) {
-            index++;
-            if (h == null) {
-              for (int j = 0; j < row.length; j++) row[j] = LedgerIO.norm(row[j]);
-              if (!LedgerIO.field(row, row, names[1]).isEmpty()
-                  && !LedgerIO.field(row, row, names[2]).isEmpty()
-                  && !LedgerIO.field(row, row, names[5]).isEmpty()) h = row;
-              continue;
-            }
-            Object[] values = new Object[10];
-            values[0] = index;
-            for (int j = 0; j < 9; j++) values[j + 1] = LedgerIO.field(h, row, names[j]);
-            if (values[1].equals("")) values[1] = "默认账本";
-            try {
-              values[2] = LedgerIO.day((String) values[2]);
-            } catch (Exception e) {
-              values[2] = null;
-            }
-            try {
-              values[3] = cents(LedgerIO.amount((String) values[3]));
-            } catch (Exception e) {
-              values[3] = null;
-            }
-            tmp.execSQL("insert into raw values(?,?,?,?,?,?,?,?,?,?)", values);
-          }
-          if (h == null) throw new IOException("需要日期、金额、收支方向和商户列");
-          tmp.setTransactionSuccessful();
-        } finally {
-          tmp.endTransaction();
-        }
-        tmp.execSQL(
-            "create table decisions as select *,case when d is null then '日期无效' when v is null or"
-                + " v<=0 then '金额无效' when dir not in ('支出','收入','不计收支','/') then '收支方向待核对' when"
-                + " kind like '%退款%' or status='已退款' then '退款或已退款交易' when dir!='支出' then '非支出流水'"
-                + " when kind like '%转账%' or kind like '%红包%' or kind like '%群收款%' or kind like"
-                + " '%充值%' or kind like '%提现%' or kind like '%还款%' or kind like '%零钱通%' then '资金划转'"
-                + " when status not in ('','/','支付成功','交易成功','已支付','交易完成') then '交易状态待核对' when m in"
-                + " ('','/') and note in ('','/') then '缺少商户和用途' else '计入消费' end verdict from raw");
-        tmp.execSQL("create index dedup on decisions(book,id,verdict,seq)");
-        try (Cursor q =
-            tmp.rawQuery(
-                "select seq,book,d,v,m,case when verdict='计入消费' and id not in ('','/') and"
-                    + " seq>(select min(b.seq) from decisions b where b.id=a.id and b.book=a.book"
-                    + " and b.verdict=a.verdict) then '交易编号重复' else verdict end from decisions a"
-                    + " order by seq",
-                null)) {
-          while (q.moveToNext()) {
-            n++;
-            String result = q.getString(5), account = q.getString(1);
-            counts.put(result, counts.getOrDefault(result, 0) + 1);
-            if (result.equals("计入消费"))
-              amounts.put(account, amounts.getOrDefault(account, 0L) + q.getLong(3));
-            String line =
-                q.getInt(0)
-                    + ","
-                    + quote(account)
-                    + ","
-                    + (q.isNull(2) ? "" : q.getString(2))
-                    + ","
-                    + (q.isNull(3) ? "" : decimal(q.getLong(3)))
-                    + ","
-                    + quote(q.getString(4))
-                    + ","
-                    + result;
-            data.append(line).append("\n");
-            if (result.equals("计入消费")) clean.append(line).append("\n");
-            List<String> rows = examples.computeIfAbsent(result, k -> new ArrayList<>());
-            if (rows.size() < 25) rows.add(line);
-          }
-        }
-      }
-    }
-  }
-
-  void audit(android.net.Uri uri) {
-    work(
-        "正在逐笔检查并在 SQLite 内去重…",
-        () -> new Audit(LedgerIO.table(uri == null ? sampleBytes() : bytes(uri))),
-        a -> {
-          LinearLayout l = sheet("SQL 清洗结果");
-          int ok = a.counts.getOrDefault("计入消费", 0);
-          txt(
-              l,
-              a.n + " 条 → " + ok + " 条   " + fmt(100.0 * ok / Math.max(1, a.n)) + "%",
-              18,
-              green);
-          txt(l, "点击原因查看前 25 条。保留率只表示入选比例。", 13, muted);
-          action(l, "导出有效支出", false, () -> export("清洗后消费明细", a.clean.toString()));
-          action(l, "导出全部清洗记录", true, () -> export("清洗结果", a.data.toString()));
-          for (String k : a.counts.keySet())
-            action(
-                l,
-                k + "    " + a.counts.get(k),
-                false,
-                () ->
-                    new AlertDialog.Builder(this)
-                        .setTitle(k)
-                        .setItems(a.examples.get(k).toArray(new String[0]), null)
-                        .show());
-          for (String k : a.amounts.keySet())
-            txt(l, k + "    ¥ " + cash(a.amounts.get(k)), 14, ink);
-        });
-  }
 }
-
-
-
-
-
-
 
 
 
