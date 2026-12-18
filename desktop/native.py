@@ -14,7 +14,7 @@ import ledger as L
 home=Path(os.environ['QT_DATA_HOME'])
 base=Path(__file__).parent
 ctypes.windll.user32.SetProcessDPIAware()
-w=tk.Tk();w.tk.call('tk','scaling',min(1.55,float(w.tk.call('tk','scaling'))));w.title('钱途有量  ·  个人消费管理 · 个人版 1.7');w.geometry('1180x760');w.minsize(1080,660)
+w=tk.Tk();w.tk.call('tk','scaling',min(1.55,float(w.tk.call('tk','scaling'))));w.title('钱途有量  ·  个人消费管理 · 个人版 1.8');w.geometry('1180x760');w.minsize(1080,660)
 w.state('zoomed')
 green='#106451';ink='#183b34';bg='#f3f8f6'
 w.configure(bg=bg)
@@ -391,7 +391,15 @@ logo=tk.Canvas(side,height=73,bg=mint,highlightthickness=0);logo.pack(fill='x')
 roundbox(logo,18,19,59,60,green);pixels(logo,28,29,'1000001/0100010/0010100/1111111/0001000/1111111/0001000','white')
 logo.create_text(72,40,text='钱途有量',font=('Microsoft YaHei UI',18,'bold'),anchor='w',fill=ink)
 tk.Label(side,text='个人账本   ·   本机保存',bg=mint,fg=soft,anchor='w').pack(padx=20,pady=8,fill='x')
+def update_check(auto=False):
+ import subprocess
+ try:subprocess.Popen([os.environ['QT_LAUNCHER'],'--auto' if auto else '--updates'],creationflags=subprocess.CREATE_NO_WINDOW)
+ except OSError:
+  if not auto:warn('无法启动更新，请检查原程序是否已移动。')
 lock=tk.Button(side,text='仅本机保存    ·    隐私说明',bg=mint,fg=soft,relief='flat',pady=10,cursor='hand2',command=lambda:privacy());lock.pack(side='bottom',fill='x')
+if os.environ.get('QT_LAUNCHER') and '--smoke' not in sys.argv:
+ tk.Button(side,text='检查更新  ·  1.8',bg=mint,fg=soft,relief='flat',cursor='hand2',command=update_check).pack(side='bottom',fill='x')
+ w.after(2300,lambda:update_check(True))
 rail=tk.Canvas(side,bg=mint,highlightthickness=0,width=230)
 navscroll=ttk.Scrollbar(side,command=rail.yview);navscroll.pack(side='right',fill='y')
 rail.config(yscrollcommand=navscroll.set);rail.pack(side='left',fill='both',expand=True)
@@ -469,7 +477,7 @@ def rules():
  label(bar(popup),'全名优先。关键词匹配商户和备注，仅影响以后导入。')
  ls.pack(fill='both',expand=True,padx=22,pady=12);refill();e.focus_set()
 def privacy():
- warn('数据只在当前 Windows 用户目录中处理。个人账本加密保存，程序没有服务器、云同步或联网登录。\n\n'+str(home)+'\n\n旧版 SQLite 文件会在首次使用时读取，原文件仍保留且未加密。手动导出的文件也未加密，请不要放在共享或云同步目录。多人共用电脑请使用不同 Windows 账号。')
+ warn('数据只在当前 Windows 用户目录中处理。个人账本加密保存，只有独立更新组件会访问 GitHub 检查版本或下载程序，不发送账单。\n\n'+str(home)+'\n\n旧版 SQLite 文件会在首次使用时读取，原文件仍保留且未加密。手动导出的文件也未加密，请不要放在共享或云同步目录。多人共用电脑请使用不同 Windows 账号。')
 hero=banner(ledgerpane)
 heroactions=tk.Frame(hero,bg=bg);heroactions.place(relx=1,x=-20,y=53,anchor='e')
 btn(heroactions,'＋  导入账单',load,True);btn(heroactions,'分类规则',rules)

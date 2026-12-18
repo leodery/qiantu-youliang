@@ -13,6 +13,12 @@ class App {
  static string log;
  static void report(string text){MessageBox.Show(text,"钱途有量",MessageBoxButtons.OK,MessageBoxIcon.Information);}
  [STAThread] static void Main(string[] args){bool check=args.Length==1 && args[0]=="--check";bool smoke=args.Length==1 && args[0]=="--smoke";if(check||smoke)home=Path.Combine(Path.GetTempPath(),"qt"+Guid.NewGuid().ToString("N").Substring(0,8));
+ if(args.Length==1&&(args[0]=="--updates"||args[0]=="--auto")){Updates.Run(args[0]=="--auto");return;}
+ if(!smoke&&!check){
+  try{var next=Updates.Target(Updates.Current);
+   if(next!=null){Process.Start(new ProcessStartInfo(next){UseShellExecute=false,WorkingDirectory=Updates.Dir});return;}
+  }catch(Exception){}
+ }
  using(Mutex single=new Mutex(false,smoke?"QT17Smoke":@"Local\QianTuDesktop6")){
  try{if(!single.WaitOne(0)){
  try{using(var wake=EventWaitHandle.OpenExisting(@"Local\QianTuOpen17"))wake.Set();}
@@ -22,7 +28,7 @@ class App {
  var splash=new Form(){Text="钱途有量",StartPosition=FormStartPosition.CenterScreen,ClientSize=new Size(410,128),BackColor=Color.FromArgb(19,72,61),FormBorderStyle=FormBorderStyle.None};
  splash.Controls.Add(new Label(){Text="钱途有量     /     正在打开本地账本…",Dock=DockStyle.Fill,ForeColor=Color.White,Font=new Font("Microsoft YaHei",14),TextAlign=ContentAlignment.MiddleCenter});
  if(!check)splash.Show();Application.DoEvents();
- string cache=Path.Combine(home,"n17548459");
+ string cache=Path.Combine(home,"n18auto01");
  if(!File.Exists(Path.Combine(cache,"ready"))){
  string stage=cache+Guid.NewGuid().ToString("N").Substring(0,6);
  Directory.CreateDirectory(stage);
@@ -46,6 +52,7 @@ class App {
 
  var psi=new ProcessStartInfo(exe,"-B -X utf8 native.py"+(smoke?" --smoke":"")){
  WorkingDirectory=work,UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};
+ if(!smoke&&!check){Updates.Backup(home);psi.EnvironmentVariables["QT_LAUNCHER"]=Application.ExecutablePath;}
  psi.EnvironmentVariables["QT_DATA_HOME"]=home;
  psi.EnvironmentVariables["OPENBLAS_NUM_THREADS"]="2";
  psi.EnvironmentVariables["OMP_NUM_THREADS"]="2";
@@ -62,9 +69,9 @@ class App {
  }
  splash.Close();
  if(app.ExitCode!=0)throw new Exception("启动失败\n"+log);
- if(smoke)File.WriteAllText("result17.txt",File.ReadAllText(Path.Combine(home,"result.txt")));
+ if(smoke)File.WriteAllText("result18.txt",File.ReadAllText(Path.Combine(home,"result.txt")));
  }
- }catch(Exception e){if(smoke)File.WriteAllText("result17.txt",e.ToString());else report(e.Message);}
+ }catch(Exception e){if(smoke)File.WriteAllText("result18.txt",e.ToString());else report(e.Message);}
  finally{single.ReleaseMutex();}
  }}
  [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool ShowWindow(IntPtr h,int n);
