@@ -1,0 +1,17 @@
+*.csv
+*.xlsx
+*.db*
+*.sqlite*
+*.qtvault*
+*.pem
+*.keystore
+*.jks
+*.apk
+*.exe
+.env*
+.gradle/
+.idea/
+local.properties
+build/
+__pycache__/
+.venv/
