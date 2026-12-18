@@ -15,6 +15,7 @@ import java.time.*;
 import java.util.*;
 
 public class Main extends Activity {
+  Updates updates;
   SQLiteDatabase db;
   SharedPreferences prefs;
   final String book = "个人";
@@ -105,6 +106,7 @@ public class Main extends Activity {
     db.execSQL("CREATE TABLE IF NOT EXISTS labels(book TEXT,id TEXT,PRIMARY KEY(book,id))");
     db.execSQL("CREATE TRIGGER IF NOT EXISTS unlabel AFTER DELETE ON bills BEGIN DELETE FROM labels WHERE book=old.book AND id=old.id; END");
     setupCash();
+    updates=new Updates(this);
     month =
         YearMonth.parse(
             prefs.getString(
@@ -113,6 +115,10 @@ public class Main extends Activity {
     show();
   }
 
+  protected void onResume(){
+    super.onResume();
+    if(updates!=null)updates.check(false);
+  }
   protected void onSaveInstanceState(Bundle b) {
     super.onSaveInstanceState(b);
     b.putInt("tab", tab);
@@ -269,6 +275,7 @@ public class Main extends Activity {
     head.setPadding(dp(12), dp(8), dp(12), 0);
     txt(head, "钱途有量", 21, ink);
     action(head,"回到本月",false,()->{month=YearMonth.now();show();});
+    action(head,"软件更新",false,updates::settings);
     LinearLayout months = layout(true);
     root.addView(months);
     action(
@@ -824,6 +831,11 @@ public class Main extends Activity {
 
   protected void onActivityResult(int req, int result, Intent data) {
     super.onActivityResult(req, result, data);
+    if(req==810){
+      if(getPackageManager().canRequestPackageInstalls())updates.install();
+      else toast("未授权，已取消安装");
+      return;
+    }
     if (result != RESULT_OK || data == null) return;
     try {
       if (req == 21) {
@@ -1975,6 +1987,10 @@ public class Main extends Activity {
   }
 
 }
+
+
+
+
 
 
 
